@@ -22,3 +22,30 @@
                          (concat matches (step pending blocks))
                          (recur pending blocks))))))))]
      (step clojure.lang.PersistentQueue/EMPTY (partition-all block-size coll)))))
+
+(defn- prime? [^long n]
+  (and (> n 1)
+       (or (= n 2)
+           (and (odd? n)
+                (loop [divisor 3]
+                  (cond
+                    (> (* divisor divisor) n) true
+                    (zero? (rem n divisor)) false
+                    :else (recur (+ divisor 2))))))))
+
+(defn -main [& _]
+  (try
+    (let [numbers (vec (range 1000000001 1000320001 2))
+          sequential #(vec (filter prime? numbers))
+          parallel #(vec (parallel-filter prime? numbers))]
+      ;; Warm up the JVM and the future pool before measuring
+      (sequential)
+      (parallel)
+      (println "Sequential filter")
+      (let [sequential-result (time (sequential))]
+        (println "Parallel filter")
+        (let [parallel-result (time (parallel))]
+          (when-not (= sequential-result parallel-result)
+            (throw (IllegalStateException. "Filter results differ")))
+          (println "Matching elements" (count parallel-result)))))
+    (finally (shutdown-agents))))
