@@ -54,11 +54,16 @@
    and with given cycle 'duration' in milliseconds
    returns Thread that must be run explicitly"
   [amount duration target-storage]
-  (new Thread
-       (fn []
-         (Thread/sleep duration)
-         (send (target-storage :worker) supply-msg amount)
-         (recur))))
+  (Thread.
+    ^Runnable
+    (fn []
+      (try
+        (loop []
+          (Thread/sleep (long duration))
+          (send (:worker target-storage) supply-msg amount)
+          (recur))
+        (catch InterruptedException _
+          nil)))))
 
 (defn supply-msg
   "A message that can be sent to a storage worker to notify that the given 'amount' of wares should be added.
@@ -118,16 +123,20 @@
 (def ore-storage (storage "Ore" 10 metal-factory gears-factory))
 (def ore-mine (source 2 1000 ore-storage))
 
-;;;runs sources and the whole process as the result
-(defn start []
-  (.start ore-mine)
-  (.start lumber-mill))
+(defn start
+  "Starts the sources and the production line"
+  []
+  (.start ^Thread ore-mine)
+  (.start ^Thread lumber-mill))
 
-;;;stopes running process
-;;;recomplile the code after it to reset all the process
-(defn stop []
-  (.stop ore-mine)
-  (.stop lumber-mill))
+(defn stop
+  "Stops the sources and waits for their threads to finish"
+  []
+  (let [sources [ore-mine lumber-mill]]
+    (doseq [^Thread thread sources]
+      (.interrupt thread))
+    (doseq [^Thread thread sources]
+      (.join thread))))
 
 ;;;This could be used to aquire errors from workers
 ;;;(agent-error (gears-factory :worker))
